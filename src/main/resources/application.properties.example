@@ -25,3 +25,9 @@ routealert.duplicate.window-hours=6
 vaadin.launch-browser=false
 vaadin.whitelisted-packages=com.routealert
 logging.level.com.routealert=INFO
+
+# RouteAlert AI Assistant Configuration (Server-side only - never exposed to frontend)
+routealert.ai.provider=${ROUTEALERT_AI_PROVIDER:gemini}
+routealert.ai.model=${ROUTEALERT_AI_MODEL:gemini-2.0-flash}
+routealert.ai.api-key=${ROUTEALERT_AI_API_KEY:}
+routealert.ai.api-url=${ROUTEALERT_AI_API_URL:}

@@ -8,9 +8,12 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 
 /**
- * Clean KPI statistic card for dashboard summaries.
+ * Clean KPI statistic card for dashboard summaries supporting Dark/Light CSS variables.
  */
 public class StatCard extends Div {
+
+    private final Span lbl;
+    private final Span helper;
 
     public StatCard(String label, int value, String helperText, VaadinIcon iconType, boolean orangeAccent) {
         addClassName("ra-stat-card");
@@ -23,12 +26,12 @@ public class StatCard extends Div {
         topRow.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
         topRow.setAlignItems(FlexComponent.Alignment.CENTER);
 
-        Span lbl = new Span(label);
+        lbl = new Span(label);
         lbl.addClassName("ra-stat-label");
 
         Icon icon = iconType.create();
         icon.setSize("20px");
-        icon.getStyle().set("color", orangeAccent ? "#ea580c" : "#2450E8");
+        icon.getStyle().set("color", orangeAccent ? "var(--ra-warning)" : "var(--ra-primary)");
 
         topRow.add(lbl, icon);
 
@@ -36,9 +39,14 @@ public class StatCard extends Div {
         val.setText(String.valueOf(value));
         val.addClassName("ra-stat-value");
 
-        Span helper = new Span(helperText);
-        helper.getStyle().set("font-size", "0.82rem").set("color", "#64748b");
+        helper = new Span(helperText);
+        helper.getStyle().set("font-size", "0.82rem").set("color", "var(--ra-text-muted)");
 
         add(topRow, val, helper);
+    }
+
+    public void updateTexts(String label, String helperText) {
+        lbl.setText(label);
+        helper.setText(helperText);
     }
 }

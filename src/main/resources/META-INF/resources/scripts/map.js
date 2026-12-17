@@ -297,6 +297,29 @@ window.RouteAlertMap = (function () {
                 opacity: 0.92
             }).addTo(inst.routeLayer);
 
+            let combinedBounds = routeLine.getBounds();
+
+            // Render calculated alternative route (emerald green) if provided
+            if (Array.isArray(data.alternativePoints) && data.alternativePoints.length >= 2) {
+                const altLatLngs = data.alternativePoints.map(function (p) {
+                    return [p.lat, p.lng];
+                });
+                L.polyline(altLatLngs, {
+                    color: "#ffffff",
+                    weight: 8,
+                    opacity: 0.85
+                }).addTo(inst.routeLayer);
+
+                const altLine = L.polyline(altLatLngs, {
+                    color: "#10b981",
+                    weight: 5,
+                    opacity: 0.95,
+                    dashArray: "10, 6"
+                }).addTo(inst.routeLayer);
+                altLine.bindPopup("<strong>Alternative Route</strong><br>" + escapeHtml(data.alternativeSummary || "Calculated bypass route"));
+                combinedBounds = combinedBounds.extend(altLine.getBounds());
+            }
+
             // Start & Destination pins
             const startPt = latLngs[0];
             const endPt = latLngs[latLngs.length - 1];
@@ -320,7 +343,7 @@ window.RouteAlertMap = (function () {
                 });
             }
 
-            inst.map.fitBounds(routeLine.getBounds(), { padding: [45, 45], maxZoom: 15 });
+            inst.map.fitBounds(combinedBounds, { padding: [45, 45], maxZoom: 15 });
             inst.map.invalidateSize();
         }, 0);
     }

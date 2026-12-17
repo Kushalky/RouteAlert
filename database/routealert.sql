@@ -10,6 +10,8 @@ CREATE DATABASE IF NOT EXISTS routealert_db
 USE routealert_db;
 
 -- Drop tables in reverse dependency order for clean re-initialization
+DROP TABLE IF EXISTS reward_transactions;
+DROP TABLE IF EXISTS feedback;
 DROP TABLE IF EXISTS event_images;
 DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS confirmations;
@@ -28,9 +30,11 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     phone         VARCHAR(25)  NULL,
     role          ENUM('CONTRIBUTOR', 'ADMIN') NOT NULL DEFAULT 'CONTRIBUTOR',
+    reward_points INT NOT NULL DEFAULT 0,
     created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_users_email UNIQUE (email),
-    INDEX idx_users_role (role)
+    INDEX idx_users_role (role),
+    INDEX idx_users_reward_points (reward_points)
 ) ENGINE=InnoDB;
 
 -- ----------------------------------------------------------------------------
@@ -293,3 +297,48 @@ INSERT INTO notifications (user_id, message, is_read) VALUES
 (3, 'Your report "Metro Pillar Girder Placement Work" has been APPROVED and published to the Live Map.', TRUE),
 (4, 'Your report "Water Main Pipeline Emergency Repair" has been APPROVED and published to the Live Map.', FALSE),
 (2, 'Your report "Marathon Finish Line Community Gathering" was marked RESOLVED.', TRUE);
+
+-- ----------------------------------------------------------------------------
+-- 8. FEEDBACK TABLE (General, Route, Disruption, AI Assistant)
+-- ----------------------------------------------------------------------------
+CREATE TABLE feedback (
+    feedback_id   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id       BIGINT NULL,
+    visitor_token VARCHAR(120) NULL,
+    feedback_type ENUM('GENERAL', 'ROUTE', 'DISRUPTION', 'AI_ASSISTANT') NOT NULL,
+    rating        INT NULL,
+    category      VARCHAR(80) NULL,
+    choice_value  VARCHAR(80) NULL,
+    comment_text  TEXT NULL,
+    target_ref    VARCHAR(255) NULL,
+    event_id      BIGINT NULL,
+    dedup_key     VARCHAR(255) NULL,
+    created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_feedback_user
+        FOREIGN KEY (user_id) REFERENCES users(user_id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_feedback_event
+        FOREIGN KEY (event_id) REFERENCES events(event_id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT uq_feedback_dedup UNIQUE (dedup_key),
+    INDEX idx_feedback_type (feedback_type),
+    INDEX idx_feedback_created (created_at)
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- 9. REWARD TRANSACTIONS TABLE (Duplicate-safe point ledger)
+-- ----------------------------------------------------------------------------
+CREATE TABLE reward_transactions (
+    transaction_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id        BIGINT NOT NULL,
+    action_type    ENUM('APPROVED_REPORT', 'CONFIRMED_DISRUPTION', 'ROAD_STATUS_UPDATE', 'HELPFUL_FEEDBACK') NOT NULL,
+    points_delta   INT NOT NULL,
+    reference_key  VARCHAR(180) NOT NULL,
+    description    VARCHAR(300) NOT NULL,
+    created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_reward_tx_user
+        FOREIGN KEY (user_id) REFERENCES users(user_id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT uq_reward_tx_ref UNIQUE (reference_key),
+    INDEX idx_reward_tx_user_time (user_id, created_at)
+) ENGINE=InnoDB;

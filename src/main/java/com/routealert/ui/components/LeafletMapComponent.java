@@ -173,6 +173,19 @@ public class LeafletMapComponent extends Div {
         }
         root.put("points", pts);
 
+        if (result.hasAlternativeRoute()) {
+            JsonArray altPts = Json.createArray();
+            for (int i = 0; i < result.getAlternativeRouteGeometry().size(); i++) {
+                RouteSearchResult.LatLng pt = result.getAlternativeRouteGeometry().get(i);
+                JsonObject pObj = Json.createObject();
+                pObj.put("lat", pt.lat());
+                pObj.put("lng", pt.lng());
+                altPts.set(i, pObj);
+            }
+            root.put("alternativePoints", altPts);
+            root.put("alternativeSummary", safe(result.getAlternativeSummary()));
+        }
+
         List<Event> matchedEvents = result.getMatchedDisruptions().stream()
                 .map(RouteSearchResult.MatchedDisruption::event)
                 .toList();

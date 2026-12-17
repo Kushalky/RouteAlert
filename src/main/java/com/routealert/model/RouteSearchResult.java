@@ -30,6 +30,11 @@ public class RouteSearchResult {
     private final boolean corridorApproximation;
     private final String message;
     private final List<MatchedDisruption> matchedDisruptions;
+    private List<LatLng> alternativeRouteGeometry = List.of();
+    private double alternativeDistanceKm;
+    private int alternativeEstimatedMinutes;
+    private String alternativeSummary;
+    private boolean alternativeCalculated;
 
     public RouteSearchResult(Status status,
                              String sourceLabel,
@@ -107,5 +112,48 @@ public class RouteSearchResult {
 
     public List<MatchedDisruption> getMatchedDisruptions() {
         return matchedDisruptions;
+    }
+
+    public List<LatLng> getAlternativeRouteGeometry() {
+        return alternativeRouteGeometry;
+    }
+
+    public double getAlternativeDistanceKm() {
+        return alternativeDistanceKm;
+    }
+
+    public int getAlternativeEstimatedMinutes() {
+        return alternativeEstimatedMinutes;
+    }
+
+    public String getAlternativeSummary() {
+        return alternativeSummary;
+    }
+
+    public boolean isAlternativeCalculated() {
+        return alternativeCalculated;
+    }
+
+    public boolean hasAlternativeRoute() {
+        return alternativeCalculated && alternativeRouteGeometry != null && alternativeRouteGeometry.size() >= 2;
+    }
+
+    public double getAdditionalDistanceKm() {
+        return alternativeCalculated ? (alternativeDistanceKm - routeDistanceKm) : 0.0;
+    }
+
+    public int getAdditionalTravelMinutes() {
+        return alternativeCalculated ? (alternativeEstimatedMinutes - estimatedTravelMinutes) : 0;
+    }
+
+    public void attachAlternativeRoute(List<LatLng> geometry,
+                                       double distanceKm,
+                                       int estimatedMinutes,
+                                       String summary) {
+        this.alternativeRouteGeometry = geometry != null ? geometry : List.of();
+        this.alternativeDistanceKm = distanceKm;
+        this.alternativeEstimatedMinutes = estimatedMinutes;
+        this.alternativeSummary = summary;
+        this.alternativeCalculated = geometry != null && geometry.size() >= 2;
     }
 }

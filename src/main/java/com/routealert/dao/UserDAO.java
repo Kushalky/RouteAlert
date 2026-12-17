@@ -3,6 +3,7 @@ package com.routealert.dao;
 import com.routealert.enums.UserRole;
 import com.routealert.exceptions.DatabaseOperationException;
 import com.routealert.interfaces.CrudRepository;
+import com.routealert.model.LeaderboardEntry;
 import com.routealert.model.User;
 import org.springframework.stereotype.Repository;
 
@@ -48,7 +49,7 @@ public class UserDAO implements CrudRepository<User, Long> {
 
     @Override
     public Optional<User> findById(Long userId) {
-        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, created_at FROM users WHERE user_id = ?";
+        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, reward_points, created_at FROM users WHERE user_id = ?";
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, userId);
@@ -64,7 +65,7 @@ public class UserDAO implements CrudRepository<User, Long> {
     }
 
     public Optional<User> findByEmail(String email) {
-        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, created_at FROM users WHERE LOWER(email) = LOWER(?)";
+        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, reward_points, created_at FROM users WHERE LOWER(email) = LOWER(?)";
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, email);
@@ -94,7 +95,7 @@ public class UserDAO implements CrudRepository<User, Long> {
 
     @Override
     public List<User> findAll() {
-        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, created_at FROM users ORDER BY created_at DESC";
+        String sql = "SELECT user_id, full_name, email, password_hash, phone, role, reward_points, created_at FROM users ORDER BY created_at DESC";
         List<User> users = new ArrayList<>();
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -171,6 +172,43 @@ public class UserDAO implements CrudRepository<User, Long> {
         }
     }
 
+    public boolean addRewardPoints(Connection conn, Long userId, int pointsDelta) throws SQLException {
+        String sql = "UPDATE users SET reward_points = reward_points + ? WHERE user_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pointsDelta);
+            ps.setLong(2, userId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    public List<LeaderboardEntry> findLeaderboard(int limit) {
+        String sql = """
+                SELECT user_id, full_name, reward_points
+                FROM users
+                ORDER BY reward_points DESC, created_at ASC
+                LIMIT ?
+                """;
+        List<LeaderboardEntry> entries = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                int rank = 1;
+                while (rs.next()) {
+                    entries.add(new LeaderboardEntry(
+                            rank++,
+                            rs.getLong("user_id"),
+                            rs.getString("full_name"),
+                            rs.getInt("reward_points")
+                    ));
+                }
+            }
+            return entries;
+        } catch (SQLException ex) {
+            throw new DatabaseOperationException("Failed to load community leaderboard.", ex);
+        }
+    }
+
     private User mapRow(ResultSet rs) throws SQLException {
         UserRole role = UserRole.valueOf(rs.getString("role"));
         User user = User.ofRole(role);
@@ -179,6 +217,7 @@ public class UserDAO implements CrudRepository<User, Long> {
         user.setEmail(rs.getString("email"));
         user.setPasswordHash(rs.getString("password_hash"));
         user.setPhone(rs.getString("phone"));
+        user.setRewardPoints(rs.getInt("reward_points"));
         Timestamp createdTs = rs.getTimestamp("created_at");
         if (createdTs != null) {
             user.setCreatedAt(createdTs.toLocalDateTime());

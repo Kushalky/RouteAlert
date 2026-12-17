@@ -2,6 +2,7 @@ package com.routealert.service;
 
 import com.routealert.dao.DatabaseConnection;
 import com.routealert.dao.EventDAO;
+import com.routealert.dao.FeedbackDAO;
 import com.routealert.dao.NotificationDAO;
 import com.routealert.dao.ReportDAO;
 import com.routealert.dao.RoadClosureDAO;
@@ -12,6 +13,7 @@ import com.routealert.exceptions.DatabaseOperationException;
 import com.routealert.exceptions.InvalidEventException;
 import com.routealert.exceptions.UnauthorizedAccessException;
 import com.routealert.model.Event;
+import com.routealert.model.Feedback;
 import com.routealert.model.Notification;
 import com.routealert.model.Report;
 import com.routealert.model.RoadClosure;
@@ -39,6 +41,8 @@ public class AdminService {
     private final NotificationDAO notificationDAO;
     private final UserDAO userDAO;
     private final EventService eventService;
+    private final RewardService rewardService;
+    private final FeedbackDAO feedbackDAO;
 
     public AdminService(DatabaseConnection db,
                         ReportDAO reportDAO,
@@ -46,7 +50,9 @@ public class AdminService {
                         RoadClosureDAO roadClosureDAO,
                         NotificationDAO notificationDAO,
                         UserDAO userDAO,
-                        EventService eventService) {
+                        EventService eventService,
+                        RewardService rewardService,
+                        FeedbackDAO feedbackDAO) {
         this.db = db;
         this.reportDAO = reportDAO;
         this.eventDAO = eventDAO;
@@ -54,6 +60,8 @@ public class AdminService {
         this.notificationDAO = notificationDAO;
         this.userDAO = userDAO;
         this.eventService = eventService;
+        this.rewardService = rewardService;
+        this.feedbackDAO = feedbackDAO;
     }
 
     private void requireAdmin(User actor) {
@@ -86,6 +94,11 @@ public class AdminService {
         return userDAO.findAll();
     }
 
+    public List<Feedback> getAllFeedback(User actor) {
+        requireAdmin(actor);
+        return feedbackDAO.findAll();
+    }
+
     public void approveReport(User actor, Long reportId, String adminRemarks) {
         requireAdmin(actor);
         Report report = reportDAO.findById(reportId)
@@ -104,12 +117,17 @@ public class AdminService {
             if (report.getEventId() != null) {
                 eventDAO.updateStatus(conn, report.getEventId(), ReportStatus.APPROVED);
             }
+            boolean rewarded = rewardService.awardForApprovedReportWithinTx(conn, report);
+            String rewardNote = rewarded ? " You earned +50 RouteAlert reward points!" : "";
             notificationDAO.save(conn, new Notification(
                     report.getUserId(),
-                    "Your report \"" + safeTitle(report) + "\" was APPROVED and is now visible on the Live Map."
+                    "Your report \"" + safeTitle(report) + "\" was APPROVED and is now visible on the Live Map." + rewardNote
             ));
 
             conn.commit();
+            if (rewarded) {
+                rewardService.syncSessionPoints(report.getUserId());
+            }
         } catch (SQLException ex) {
             db.rollbackQuietly(conn);
             throw new DatabaseOperationException("Failed to approve report.", ex);

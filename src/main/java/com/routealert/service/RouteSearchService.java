@@ -72,7 +72,11 @@ public class RouteSearchService {
             Map.entry("btm layout", new LatLng(12.9166, 77.6101)),
             Map.entry("hsr layout", new LatLng(12.9121, 77.6446)),
             Map.entry("cubbon park", new LatLng(12.9764, 77.5929)),
-            Map.entry("kempegowda international airport", new LatLng(13.1986, 77.7066))
+            Map.entry("kempegowda international airport", new LatLng(13.1986, 77.7066)),
+            Map.entry("bengaluru", new LatLng(12.9716, 77.5946)),
+            Map.entry("bangalore", new LatLng(12.9716, 77.5946)),
+            Map.entry("mysuru", new LatLng(12.2958, 76.6394)),
+            Map.entry("mysore", new LatLng(12.2958, 76.6394))
     );
 
     private final EventDAO eventDAO;
@@ -153,9 +157,11 @@ public class RouteSearchService {
                     "Source and destination resolve to the same point. Please choose distinct locations.");
         }
 
-        // Obtain real road geometry via OSRM, with corridor fallback if OSRM is unreachable
-        RouteGeometryResult routeGeo = fetchDrivingRoute(src.point(), dst.point())
-                .orElseGet(() -> buildFallbackCorridor(src.point(), dst.point(), directKm));
+        // Obtain real road geometry (+ OSRM alternatives) with corridor fallback if OSRM is unreachable
+        List<RouteGeometryResult> candidateRoutes = fetchDrivingRoutes(src.point(), dst.point());
+        RouteGeometryResult routeGeo = candidateRoutes.isEmpty()
+                ? buildFallbackCorridor(src.point(), dst.point(), directKm)
+                : candidateRoutes.get(0);
 
         // Fetch ONLY APPROVED active/upcoming disruptions from MySQL via JDBC PreparedStatement
         List<Event> approvedEvents = eventDAO.findActiveAndUpcomingApprovedEvents();
@@ -177,7 +183,7 @@ public class RouteSearchService {
             );
         }
 
-        return new RouteSearchResult(
+        RouteSearchResult result = new RouteSearchResult(
                 Status.DISRUPTIONS_FOUND,
                 src.label(),
                 dst.label(),
@@ -190,6 +196,18 @@ public class RouteSearchService {
                 matches.size() + " reported road disruption(s) found along this route.",
                 matches
         );
+
+        if (!routeGeo.approximation()) {
+            findBestAlternativeRoute(src.point(), dst.point(), candidateRoutes, matches, approvedEvents)
+                    .ifPresent(alt -> result.attachAlternativeRoute(
+                            alt.points(),
+                            alt.distanceKm(),
+                            alt.estimatedMinutes(),
+                            alt.summary()
+                    ));
+        }
+
+        return result;
     }
 
     /**
@@ -324,11 +342,84 @@ public class RouteSearchService {
         return Optional.empty();
     }
 
-    private Optional<RouteGeometryResult> fetchDrivingRoute(LatLng src, LatLng dst) {
+    private List<RouteGeometryResult> fetchDrivingRoutes(LatLng src, LatLng dst) {
         try {
             String url = String.format(Locale.ROOT,
-                    "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+                    "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&alternatives=true",
                     src.lng(), src.lat(), dst.lng(), dst.lat());
+            return parseOsrmRoutes(url);
+        } catch (Exception ex) {
+            log.warn("OSRM routing service unavailable, falling back to corridor geometry: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    private Optional<AlternativeCandidate> findBestAlternativeRoute(LatLng src,
+                                                                    LatLng dst,
+                                                                    List<RouteGeometryResult> osrmCandidates,
+                                                                    List<MatchedDisruption> primaryMatches,
+                                                                    List<Event> approvedEvents) {
+        int primaryCount = primaryMatches.size();
+
+        // 1. Check OSRM native alternative corridors first
+        for (int i = 1; i < osrmCandidates.size(); i++) {
+            RouteGeometryResult cand = osrmCandidates.get(i);
+            List<MatchedDisruption> candMatches = findDisruptionsAlongRoute(cand.points(), approvedEvents);
+            if (candMatches.isEmpty()) {
+                return Optional.of(new AlternativeCandidate(
+                        cand.points(), cand.distanceKm(), cand.estimatedMinutes(),
+                        "Alternative driving route calculated by OSRM avoiding reported disruptions."));
+            }
+        }
+
+        // 2. If primary disruption lies on the only OSRM corridor, compute perpendicular bypass waypoints via OSRM
+        Event primaryDisruption = primaryMatches.get(0).event();
+        double dLat = dst.lat() - src.lat();
+        double dLng = dst.lng() - src.lng();
+        double len = Math.hypot(dLat, dLng);
+        if (len < 1e-6) {
+            return Optional.empty();
+        }
+
+        // ~1.8 km perpendicular offset around the reported disruption coordinate
+        double offsetDeg = 0.017;
+        double perpLat = (-dLng / len) * offsetDeg;
+        double perpLng = (dLat / len) * offsetDeg;
+
+        LatLng[] bypassWaypoints = new LatLng[]{
+                new LatLng(primaryDisruption.getLatitude() + perpLat, primaryDisruption.getLongitude() + perpLng),
+                new LatLng(primaryDisruption.getLatitude() - perpLat, primaryDisruption.getLongitude() - perpLng)
+        };
+
+        AlternativeCandidate bestBypass = null;
+        int bestMatchCount = primaryCount;
+
+        for (LatLng wp : bypassWaypoints) {
+            String url = String.format(Locale.ROOT,
+                    "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+                    src.lng(), src.lat(), wp.lng(), wp.lat(), dst.lng(), dst.lat());
+            List<RouteGeometryResult> detours = parseOsrmRoutes(url);
+            if (!detours.isEmpty()) {
+                RouteGeometryResult detour = detours.get(0);
+                List<MatchedDisruption> detourMatches = findDisruptionsAlongRoute(detour.points(), approvedEvents);
+                if (detourMatches.size() < bestMatchCount) {
+                    bestMatchCount = detourMatches.size();
+                    String summary = detourMatches.isEmpty()
+                            ? "Detour route calculated by OSRM bypassing the reported disruption area."
+                            : "Bypass route calculated by OSRM reducing route disruption overlap.";
+                    bestBypass = new AlternativeCandidate(
+                            detour.points(), detour.distanceKm(), detour.estimatedMinutes(), summary);
+                } else if (detourMatches.isEmpty() && bestBypass != null && detour.distanceKm() < bestBypass.distanceKm()) {
+                    bestBypass = new AlternativeCandidate(
+                            detour.points(), detour.distanceKm(), detour.estimatedMinutes(), bestBypass.summary());
+                }
+            }
+        }
+        return Optional.ofNullable(bestBypass);
+    }
+
+    private List<RouteGeometryResult> parseOsrmRoutes(String url) {
+        try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(6))
                     .header("User-Agent", "RouteAlert-CommunityRoadAwareness/1.0")
@@ -336,31 +427,36 @@ public class RouteSearchService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200) {
-                JsonNode root = objectMapper.readTree(response.body());
-                JsonNode routes = root.path("routes");
-                if (routes.isArray() && !routes.isEmpty()) {
-                    JsonNode route = routes.get(0);
-                    double distKm = route.path("distance").asDouble(0.0) / 1000.0;
-                    int mins = (int) Math.max(1, Math.round(route.path("duration").asDouble(0.0) / 60.0));
-                    JsonNode coords = route.path("geometry").path("coordinates");
-                    List<LatLng> points = new ArrayList<>();
-                    if (coords.isArray()) {
-                        for (JsonNode pair : coords) {
-                            double lng = pair.get(0).asDouble();
-                            double lat = pair.get(1).asDouble();
-                            points.add(new LatLng(lat, lng));
-                        }
-                    }
-                    if (points.size() >= 2) {
-                        return Optional.of(new RouteGeometryResult(points, distKm, mins, false));
+            if (response.statusCode() != 200) {
+                return List.of();
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            JsonNode routes = root.path("routes");
+            if (!routes.isArray() || routes.isEmpty()) {
+                return List.of();
+            }
+            List<RouteGeometryResult> parsed = new ArrayList<>();
+            for (JsonNode route : routes) {
+                double distKm = route.path("distance").asDouble(0.0) / 1000.0;
+                int mins = (int) Math.max(1, Math.round(route.path("duration").asDouble(0.0) / 60.0));
+                JsonNode coords = route.path("geometry").path("coordinates");
+                List<LatLng> points = new ArrayList<>();
+                if (coords.isArray()) {
+                    for (JsonNode pair : coords) {
+                        double lng = pair.get(0).asDouble();
+                        double lat = pair.get(1).asDouble();
+                        points.add(new LatLng(lat, lng));
                     }
                 }
+                if (points.size() >= 2) {
+                    parsed.add(new RouteGeometryResult(points, distKm, mins, false));
+                }
             }
+            return parsed;
         } catch (Exception ex) {
-            log.warn("OSRM routing service unavailable, falling back to corridor geometry: {}", ex.getMessage());
+            log.warn("OSRM request failed ({}): {}", url, ex.getMessage());
+            return List.of();
         }
-        return Optional.empty();
     }
 
     private RouteGeometryResult buildFallbackCorridor(LatLng src, LatLng dst, double directKm) {
@@ -381,5 +477,8 @@ public class RouteSearchService {
     }
 
     private record RouteGeometryResult(List<LatLng> points, double distanceKm, int estimatedMinutes, boolean approximation) {
+    }
+
+    private record AlternativeCandidate(List<LatLng> points, double distanceKm, int estimatedMinutes, String summary) {
     }
 }

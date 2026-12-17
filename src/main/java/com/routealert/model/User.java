@@ -17,6 +17,7 @@ public abstract class User {
     private String passwordHash;
     private String phone;
     private UserRole role;
+    private int rewardPoints;
     private LocalDateTime createdAt;
 
     protected User() {
@@ -103,6 +104,14 @@ public abstract class User {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public int getRewardPoints() {
+        return rewardPoints;
+    }
+
+    public void setRewardPoints(int rewardPoints) {
+        this.rewardPoints = Math.max(0, rewardPoints);
     }
 
     public void setCreatedAt(LocalDateTime createdAt) {

@@ -25,9 +25,16 @@ public class ConfirmationDAO implements CrudRepository<Confirmation, Long> {
 
     @Override
     public Confirmation save(Confirmation confirmation) {
+        try (Connection conn = db.getConnection()) {
+            return save(conn, confirmation);
+        } catch (SQLException ex) {
+            throw new DatabaseOperationException("Failed to record community confirmation.", ex);
+        }
+    }
+
+    public Confirmation save(Connection conn, Confirmation confirmation) throws SQLException {
         String sql = "INSERT INTO confirmations (user_id, event_id, confirmation_status) VALUES (?, ?, ?)";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setLong(1, confirmation.getUserId());
             ps.setLong(2, confirmation.getEventId());
             ps.setString(3, confirmation.getConfirmationStatus().name());
@@ -39,8 +46,6 @@ public class ConfirmationDAO implements CrudRepository<Confirmation, Long> {
                 }
             }
             return confirmation;
-        } catch (SQLException ex) {
-            throw new DatabaseOperationException("Failed to record community confirmation.", ex);
         }
     }
 

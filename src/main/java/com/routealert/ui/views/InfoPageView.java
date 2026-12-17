@@ -1,27 +1,35 @@
 package com.routealert.ui.views;
 
+import com.routealert.service.I18nService;
 import com.routealert.ui.layout.MainLayout;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.i18n.LocaleChangeEvent;
+import com.vaadin.flow.i18n.LocaleChangeObserver;
 import com.vaadin.flow.router.BeforeEvent;
+import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.OptionalParameter;
-import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+
+import java.util.Locale;
 
 /**
  * Serves informational footer pages: About, Contact, Privacy Policy, and Help.
  */
 @Route(value = "info", layout = MainLayout.class)
-@PageTitle("Information – RouteAlert")
-public class InfoPageView extends VerticalLayout implements HasUrlParameter<String> {
+public class InfoPageView extends VerticalLayout implements HasUrlParameter<String>, LocaleChangeObserver, HasDynamicTitle {
 
+    private final I18nService i18n;
     private final Div container = new Div();
+    private String currentSection = "about";
 
-    public InfoPageView() {
+    public InfoPageView(I18nService i18n) {
+        this.i18n = i18n;
         setPadding(false);
         setSpacing(false);
         setWidthFull();
@@ -30,51 +38,61 @@ public class InfoPageView extends VerticalLayout implements HasUrlParameter<Stri
     }
 
     @Override
-    public void setParameter(BeforeEvent event, @OptionalParameter String section) {
-        container.removeAll();
-        String key = section != null ? section.toLowerCase() : "about";
+    public String getPageTitle() {
+        return i18n.get("info.pageTitle");
+    }
 
+    @Override
+    public void setParameter(BeforeEvent event, @OptionalParameter String section) {
+        this.currentSection = section != null ? section.toLowerCase() : "about";
+        renderSection(i18n.getCurrentLocale());
+    }
+
+    @Override
+    public void localeChange(LocaleChangeEvent event) {
+        renderSection(i18n.localeForCode(event.getLocale().getLanguage()));
+    }
+
+    private void renderSection(Locale locale) {
+        UI ui = UI.getCurrent();
+        if (ui != null) {
+            ui.getPage().setTitle(i18n.get(locale, "info.pageTitle"));
+        }
+
+        container.removeAll();
         Div card = new Div();
         card.addClassName("ra-card");
 
-        switch (key) {
+        switch (currentSection) {
             case "contact" -> card.add(
-                    new H1("Contact RouteAlert"),
-                    new Paragraph("Have feedback, partnership inquiries, or urgent road data corrections?"),
-                    new H3("Support Channels"),
-                    new Paragraph("Operations Desk: support@routealert.org"),
-                    new Paragraph("Moderation Team: admin@routealert.org"),
-                    new Paragraph("Community Hub: Bengaluru Urban Mobility Initiative")
+                    new H1(i18n.get(locale, "info.contact.title")),
+                    new Paragraph(i18n.get(locale, "info.contact.p1")),
+                    new H3(i18n.get(locale, "info.contact.h3")),
+                    new Paragraph(i18n.get(locale, "info.contact.p2")),
+                    new Paragraph(i18n.get(locale, "info.contact.p3")),
+                    new Paragraph(i18n.get(locale, "info.contact.p4"))
             );
             case "privacy" -> card.add(
-                    new H1("Privacy Policy"),
-                    new Paragraph("RouteAlert collects only the minimum account information required to authenticate "
-                            + "community contributors and prevent spam or duplicate disruption reports."),
-                    new H3("Data Protection"),
-                    new Paragraph("Passwords are stored exclusively as salted BCrypt hashes. Public visitors can browse "
-                            + "approved road disruptions on the Live Map without creating an account or sharing personal data.")
+                    new H1(i18n.get(locale, "info.privacy.title")),
+                    new Paragraph(i18n.get(locale, "info.privacy.p1")),
+                    new H3(i18n.get(locale, "info.privacy.h3")),
+                    new Paragraph(i18n.get(locale, "info.privacy.p2"))
             );
             case "help" -> card.add(
-                    new H1("Help & Reporting Guide"),
-                    new H3("How do I report a road disruption?"),
-                    new Paragraph("Sign in or create a free contributor account, open 'Report Disruption', pin the "
-                            + "location on the map or enter latitude/longitude, provide affected road details and timings, and submit."),
-                    new H3("Why isn't my report visible immediately?"),
-                    new Paragraph("Every submission starts in PENDING status until an administrator verifies it to protect "
-                            + "commuters from inaccurate or duplicate alerts."),
-                    new H3("Note on Traffic Data"),
-                    new Paragraph("RouteAlert displays community-submitted and admin-verified disruptions and manual detour "
-                            + "guidance. It does not claim live automated GPS traffic flow telemetry.")
+                    new H1(i18n.get(locale, "info.help.title")),
+                    new H3(i18n.get(locale, "info.help.q1")),
+                    new Paragraph(i18n.get(locale, "info.help.a1")),
+                    new H3(i18n.get(locale, "info.help.q2")),
+                    new Paragraph(i18n.get(locale, "info.help.a2")),
+                    new H3(i18n.get(locale, "info.help.q3")),
+                    new Paragraph(i18n.get(locale, "info.help.a3"))
             );
             default -> card.add(
-                    new H1("About RouteAlert"),
-                    new Paragraph("One person's report can save hundreds of people from an unexpected road disruption."),
-                    new Paragraph("RouteAlert is a community-driven road disruption and public event awareness platform built "
-                            + "with Java 21, Vaadin, Spring Boot, MySQL (JDBC), and OpenStreetMap via Leaflet.js."),
-                    new H3("Why RouteAlert Exists"),
-                    new Paragraph("Traditional navigation tools frequently lag behind sudden local closures caused by "
-                            + "festivals, processions, rallies, utility repairs, and civic gatherings. RouteAlert bridges "
-                            + "that gap with verified local reporting and practical alternative route guidance.")
+                    new H1(i18n.get(locale, "info.about.title")),
+                    new Paragraph(i18n.get(locale, "info.about.p1")),
+                    new Paragraph(i18n.get(locale, "info.about.p2")),
+                    new H3(i18n.get(locale, "info.about.h3")),
+                    new Paragraph(i18n.get(locale, "info.about.p3"))
             );
         }
 
