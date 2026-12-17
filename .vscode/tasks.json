@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run RouteAlert (Spring Boot)",
+      "type": "shell",
+      "command": ".\\run-routealert.bat",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Unit Tests (Maven)",
+      "type": "shell",
+      "command": "$env:JAVA_HOME='C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot'; & '.\\.tools\\apache-maven-3.9.9\\bin\\mvn.cmd' test",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

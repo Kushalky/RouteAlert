@@ -1,0 +1,14 @@
+target/
+node_modules/
+package-lock.json
+vite.config.ts
+tsconfig.json
+types.d.ts
+src/main/frontend/generated/
+uploads/
+.tools/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+src/main/resources/application.properties

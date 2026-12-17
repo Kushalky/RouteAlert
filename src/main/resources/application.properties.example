@@ -1,0 +1,27 @@
+# ==============================================================================
+# RouteAlert Application Configuration (Copy to application.properties)
+# ==============================================================================
+server.port=8080
+spring.application.name=RouteAlert
+
+# MySQL JDBC Configuration (Used explicitly by DatabaseConfig & DatabaseConnection)
+routealert.db.url=jdbc:mysql://localhost:3306/routealert_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+routealert.db.username=root
+routealert.db.password=YOUR_MYSQL_PASSWORD
+routealert.db.driver=com.mysql.cj.jdbc.Driver
+
+# File Upload Directory & Limits
+routealert.upload.dir=uploads/events
+routealert.upload.max-bytes=5242880
+
+# Expiration Scheduler Interval (in milliseconds: 60000 ms = 1 minute)
+routealert.scheduler.expiration-rate-ms=60000
+
+# Duplicate Detection Radius (in kilometers) & Time Window (hours)
+routealert.duplicate.radius-km=0.75
+routealert.duplicate.window-hours=6
+
+# Vaadin Configuration
+vaadin.launch-browser=false
+vaadin.whitelisted-packages=com.routealert
+logging.level.com.routealert=INFO
